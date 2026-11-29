@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cut">
+<meta name="theme-color" content="#B9A3E3"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Cleo Studio">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="icon" href="./icons/icon.svg"><link rel="stylesheet" href="./styles.css"><title>Cleo Studio</title></head>
+<body>
+<header id="top"><button id="backBtn" class="iconbtn" aria-label="Back" hidden>‹</button><h1 id="title">👑 Cleo Studio</h1></header>
+<main id="app" tabindex="-1"></main>
+<nav id="tabs" aria-label="Main">
+<a href="#home" data-t="home"><span>🏠</span>Home</a>
+<a href="#ideas" data-t="ideas"><span>💡</span>Ideas</a>
+<a href="#log" data-t="log"><span>🎞️</span>Log</a>
+<a href="#plan" data-t="plan"><span>📅</span>Plan</a>
+<a href="#more" data-t="more"><span>🐾</span>More</a>
+</nav>
+<div id="sheet" class="sheet" hidden role="dialog" aria-modal="true"><div class="sheet-card"><div id="sheetBody"></div></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="./app.js"></script></body></html>
