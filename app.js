@@ -16,7 +16,17 @@ const median=a=>{const b=a.filter(x=>x!=null&&isFinite(x)).sort((x,y)=>x-y);if(!
 
 const SERIES=['Cleo Talks Back','One Calico Three Meows','Taste Test','Remake','Squad','Royalty','Rescue to Royalty'];
 const FORMATS=['ASMR meow','Crunch','POV','Trend sound','Compilation','B-roll','Other'];
-const THEMES=['Mew Monday','Toothy Tuesday ASMR','Talks Back Wednesday','Funny Friday','Weekend Squad'];
+const THEME_DAYS={'1':['Mew Monday','Cleo Talks Back, her real meows answer a question on screen'],'2':['Toe Bean Tuesday','close-up paws and beans, with ASMR kneading or tapping sounds'],'3':['Wiggle Wednesday','the butt wiggle right before a pounce, in slow motion'],'4':['Purrsday Thursday','close-up purring ASMR with your new mic'],'5':['Fan Friday','a follower\'s request or a fan cat feature'],'6':['Sneaky Saturday','stalking, hiding, and surprise pounces'],'0':['Sleepy Sunday','naps, soft kneading, and a cozy wind-down']};
+const THEMES=['1','2','3','4','5','6','0'].map(d=>THEME_DAYS[d][0]);
+const THEME_PROMPTS={'Mew Monday':['Ask Cleo a yes/no question on screen; her real meow is the answer','Cleo Talks Back: “Do you want breakfast?”','Answer a follower\'s question with one of Cleo\'s meows'],
+ 'Toe Bean Tuesday':['Macro toe beans while she kneads a soft blanket (kneading ASMR)','Toe beans tapping on a cardboard box (tapping ASMR)','Toe bean close-up: which calico beans are pink, which are dark?'],
+ 'Wiggle Wednesday':['Slow-mo butt wiggle right before she pounces on the wand toy','Wiggle, wiggle… POUNCE (0.5x slow motion)','Rate the wiggle 1–10 before the pounce'],
+ 'Purrsday Thursday':['New mic close-up: purring while she naps on a lap','Headphones on: 30 seconds of pure purr ASMR','Purring plus a slow blink, extra close'],
+ 'Fan Friday':['Act out a follower\'s request from the comments','Fan cat feature: Cleo watches a follower\'s cat video (ask permission first)','Reply-with-video to the best comment of the week'],
+ 'Sneaky Saturday':['Stalking a toy from behind the couch','Hide and seek: where\'s Cleo? Surprise pounce at the end','Sneak attack on a sibling\'s tail (dogs approved)'],
+ 'Sleepy Sunday':['Sleepy kneading on a soft blanket before nap','Cozy wind-down: yawns, stretches, and a curl-up','Nap ASMR: tiny snores and twitchy paws']};
+const OLD_THEME_MAP={'Toothy Tuesday ASMR':'Toe Bean Tuesday','Talks Back Wednesday':'Mew Monday','Funny Friday':'Fan Friday','Weekend Squad':''};
+const themeDesc=name=>{const e=Object.values(THEME_DAYS).find(x=>x[0]===name);return e?e[1]:''};
 const STATUSES=['Idea','Filmed','Edited','Posted'];
 const HOOK_STYLES=['POV','Question','Sound-up','Series counter','Royalty','Wrong answers only','Wait for it','Rating','Squad','Search phrase'];
 const VARIABLES=['None','Time','Hook','Length','Sound','Cover'];
@@ -57,11 +67,20 @@ function defaults(){
  return {v:1,ideas,videos:[],series:SERIES.map((n,i)=>({id:'s'+i,name:n,mark:['💬','🎧','🍽️','🔁','🐶','👑','🌱'][i],next:1})),
   trends:[{id:id(),name:'Christmas “It\'s time” cut',where:'For You',twist:'Cut to Cleo + wrapping-paper crinkle ASMR',expires:'2026-12-26',created:ymd(new Date())}],
   products:[],followers:[],reviews:[],asks:[],plan:[],mic:{},shots:{},cr:{},active:{},
-  settings:{postsPerWeek:5,medianWindow:15,themes:{'1':'Mew Monday','2':'Toothy Tuesday ASMR','3':'Talks Back Wednesday','4':'','5':'Funny Friday','6':'Weekend Squad','0':'Weekend Squad'}},
+  settings:{postsPerWeek:5,medianWindow:15,themes:Object.fromEntries(Object.entries(THEME_DAYS).map(([d,v])=>[d,v[0]]))},
   lastBackup:null,starterAdded:false};
 }
-function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===1)return Object.assign(defaults(),s)}catch(e){}return defaults()}
-let S=load();
+/* migration v2: Angie's final theme days + 3 starter prompts per theme. Keeps every saved idea, video, plan and setting. */
+function migrate(s){s.settings=Object.assign({postsPerWeek:5,medianWindow:15},s.settings||{});
+ if((s.themesV||1)<2){s.settings.themes=Object.fromEntries(Object.entries(THEME_DAYS).map(([d,v])=>[d,v[0]]));
+  (s.ideas||[]).forEach(i=>{if(i.theme&&i.theme in OLD_THEME_MAP)i.theme=OLD_THEME_MAP[i.theme]});
+  const have=new Set((s.ideas||[]).map(i=>i.text));let k=0;
+  Object.entries(THEME_PROMPTS).forEach(([th,arr])=>arr.forEach(t=>{if(!have.has(t))(s.ideas=s.ideas||[]).push({id:uid()+'p'+(k++),text:t,series:th==='Mew Monday'?'Cleo Talks Back':'',format:/ASMR|purr|knead|tap/i.test(t)?'ASMR meow':'Other',theme:th,status:'Idea',star:false,created:nowLocal(),photo:null,hook:'',check:null,prompt:true})}));
+  s.themesV=2}
+ return s}
+const fresh=()=>migrate(defaults());
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===1)return migrate(Object.assign(defaults(),s))}catch(e){}return fresh()}
+let S=load();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast('Phone storage is full. Remove some idea photos or export a backup.');return false}}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2600)}
 
@@ -147,7 +166,7 @@ SCREENS.home=()=>{const d=new Date(),th=themeFor(d);const next=S.plan.filter(p=>
  const needNums=S.videos.filter(v=>num(v.views)==null&&v.posted&&(Date.now()-parseLocal(v.posted))>2*864e5).length;
  const bk=S.lastBackup?Math.floor((Date.now()-new Date(S.lastBackup))/864e5):null;const hasData=S.videos.length||S.followers.length||S.plan.length;
  const nudge=needNums?`📝 Add Studio numbers for ${needNums} video${needNums>1?'s':''} (posted 2+ days ago). <a href="#log">Open log</a>`:(hasData&&(bk===null||bk>7))?`💾 ${bk===null?'No backup yet.':'Backup is '+bk+' days old.'} <a href="#settings">Back up now</a>`:'';
- return `<div class="card"><b>Hi there 👑</b><div>${d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}${th?` · <b>${esc(th)}</b>`:''}</div></div>
+ return `<div class="card"><b>Hi there 👑</b><div>${d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</div>${th?`<div style="margin-top:6px"><b>Today: ${esc(th)}</b><div class="hint">${esc(themeDesc(th))}</div><a href="#ideas?th=${encodeURIComponent(th)}">💡 ${esc(th)} ideas</a></div>`:''}</div>
  <div class="grid2"><button class="big" id="hLog"><span>➕</span>Log a Video</button><button class="big" id="hIdea"><span>💡</span>New Idea</button>
  <a class="big" href="#film"><span>🎬</span>Filming Mode</a><a class="big" href="#check"><span>✅</span>Check My Draft</a><a class="big" href="#plan"><span>📅</span>Plan</a><a class="big" href="#review"><span>📊</span>Weekly Review</a></div>
  <div class="card"><h3 style="margin-top:0">Next post</h3>${next?`<div><b>${esc(planText(next))}</b></div><div class="hint">${fmtDate(next.date+'T'+next.time)}</div><button class="primary full" id="hPosted" data-id="${next.id}" style="margin-top:8px">Mark posted</button>`:'<p class="hint">Nothing planned yet.</p><a class="btn full" href="#plan">Plan a post</a>'}</div>
@@ -158,10 +177,10 @@ BIND.home=()=>{$('#hLog').onclick=()=>videoForm();$('#hIdea').onclick=()=>ideaFo
 SCREENS.more=()=>`<div class="grid2">${[['hooks','✍️','Hook Generator'],['film','🎬','Filming Mode'],['check','✅','Check My Draft'],['times','⏰','Best Times'],['series','📚','Series'],['review','📊','Weekly Review'],['trends','🔥','Trend Notes'],['affiliate','🛍️','Affiliate Notes'],['milestones','🏆','Milestones'],['settings','⚙️','Settings & About']].map(([h,i,l])=>`<a class="big" href="#${h}"><span>${i}</span>${l}</a>`).join('')}</div>`;
 
 /* Ideas */
-SCREENS.ideas=()=>{const f=params.f||'Open';const list=S.ideas.filter(i=>f==='All'||(f==='Open'&&i.status!=='Posted')||(f==='Starred'&&i.star)||i.status===f);
+SCREENS.ideas=()=>{const f=params.f||'Open',th=params.th||'';const list=S.ideas.filter(i=>(f==='All'||(f==='Open'&&i.status!=='Posted')||(f==='Starred'&&i.star)||i.status===f)&&(!th||i.theme===th));
  return `<div class="row"><button class="primary" id="iNew">➕ New idea</button><button id="iCom">💬 From a comment</button></div>
- <div class="chips" style="margin-top:10px">${['Open','Starred',...STATUSES,'All'].map(x=>`<a class="chip${x===f?' on':''}" href="#ideas?f=${x}" style="text-decoration:none">${x}</a>`).join('')}</div>
- <p class="hint">Swipe an idea left (or tap ➡️) to move it to the next step.</p>
+ <div class="chips" style="margin-top:10px">${['Open','Starred',...STATUSES,'All'].map(x=>`<a class="chip${x===f?' on':''}" href="#ideas?f=${x}${th?'&th='+encodeURIComponent(th):''}" style="text-decoration:none">${x}</a>`).join('')}</div>
+ <div class="chips"><a class="chip${!th?' on':''}" href="#ideas?f=${f}" style="text-decoration:none">All themes</a>${THEMES.map(t=>`<a class="chip${t===th?' on':''}" href="#ideas?f=${f}&th=${encodeURIComponent(t)}" style="text-decoration:none">${esc(t)}</a>`).join('')}</div>${th?`<p class="hint"><b>${esc(th)}</b>: ${esc(themeDesc(th))}</p>`:''}<p class="hint">Swipe an idea left (or tap ➡️) to move it to the next step.</p>
  <ul class="list">${list.map(i=>`<li data-id="${i.id}" class="idea"><div class="li-head"><div>${i.photo?`<img class="thumb" src="${i.photo}" alt="">`:''}<b>${esc(i.text)}</b></div><button class="star" data-star="${i.id}" aria-label="star">${i.star?'⭐':'☆'}</button></div>
  <div>${[i.status,i.series,i.format,i.theme].filter(Boolean).map(x=>`<span class="badge">${esc(x)}</span>`).join('')}${i.check?`<span class="badge">Stay Score ${i.check.score}</span>`:''}</div>${i.hook?`<div class="hint">Hook: ${esc(i.hook)}</div>`:''}
  <div class="row" style="margin-top:8px">${i.status!=='Posted'?`<button class="sm" data-next="${i.id}">➡️ ${STATUSES[STATUSES.indexOf(i.status)+1]}</button>`:''}<a class="btn sm" href="#hooks?idea=${i.id}">✍️ Hook</a><a class="btn sm" href="#check?idea=${i.id}">✅ Check</a><button class="sm" data-edit="${i.id}">Edit</button><button class="sm danger" data-del="${i.id}">🗑</button></div></li>`).join('')||'<li>No ideas here yet.</li>'}</ul>`};
@@ -175,7 +194,7 @@ BIND.ideas=()=>{$('#iNew').onclick=()=>ideaForm();$('#iCom').onclick=commentForm
 function commentForm(){const s=S.series.find(x=>x.name==='Cleo Talks Back');
  openSheet(`<h2>💬 From a comment</h2><form id="cF"><label>Paste the comment<textarea name="c" required maxlength="300"></textarea></label><p class="hint">Makes “Cleo Talks Back #${s?s.next:1}” and adds it to the Ask Cleo queue.</p><button class="primary full">Make idea</button></form>`,r=>{
  r.querySelector('#cF').onsubmit=e=>{e.preventDefault();const c=formObj(e.target).c.trim();if(!c||!privacyOK(c))return;const n=s?s.next++:1;
-  S.ideas.unshift({id:uid(),text:`Cleo Talks Back #${n}: ${c.slice(0,120)}`,series:'Cleo Talks Back',format:'ASMR meow',theme:'Talks Back Wednesday',status:'Idea',star:true,created:nowLocal(),photo:null,hook:'',check:null});
+  S.ideas.unshift({id:uid(),text:`Cleo Talks Back #${n}: ${c.slice(0,120)}`,series:'Cleo Talks Back',format:'ASMR meow',theme:'Mew Monday',status:'Idea',star:true,created:nowLocal(),photo:null,hook:'',check:null});
   S.asks.unshift({id:uid(),text:c,n,done:false,created:nowLocal()});save();closeSheet();toast(`Cleo Talks Back #${n} added`);route()}})}
 
 /* Hooks */
@@ -191,7 +210,8 @@ SCREENS.hooks=()=>{const idea=S.ideas.find(i=>i.id===params.idea);const subj=ide
  return `<div class="card"><label>Idea</label><select id="hIdeaSel"><option value="">(no idea picked)</option>${S.ideas.filter(i=>i.status!=='Posted').map(i=>`<option value="${i.id}"${idea&&idea.id===i.id?' selected':''}>${esc(i.text.slice(0,60))}</option>`).join('')}</select>
  <label>What happens (a few words)<input id="hSubj" value="${esc(subj)}" placeholder="e.g. the treat bag"></label><label>Hook style</label>${chips('hstyle',HOOK_STYLES,params.style||'POV')}
  <button class="primary full" id="hGen" style="margin-top:10px">✨ Give me 5 hooks</button></div><div id="hOut"></div>
- <div class="card"><h3 style="margin-top:0">Caption builder</h3><label>Hook<input id="cHook" value="${esc(idea&&idea.hook||'')}"></label><label>Search phrase</label>${chips('cs',SEARCH,'kitten ASMR')}<label>Comment question</label>${chips('cq',QUESTIONS,QUESTIONS[0])}
+ <div class="card"><h3 style="margin-top:0">🗓️ Theme day prompts</h3>${chips('hth',THEMES,themeFor(new Date()))}<div id="thP"></div></div>
+<div class="card"><h3 style="margin-top:0">Caption builder</h3><label>Hook<input id="cHook" value="${esc(idea&&idea.hook||'')}"></label><label>Search phrase</label>${chips('cs',SEARCH,'kitten ASMR')}<label>Comment question</label>${chips('cq',QUESTIONS,QUESTIONS[0])}
  <label>Hashtags (pick 3–5)</label>${chips('ct',TAGS,['#kittenasmr','#calico','#cattok'],true)}<p id="cWarn" class="hint"></p>
  <div class="row"><button id="cCap" class="sm">📋 Copy caption</button><button id="cTags" class="sm">📋 Copy hashtags</button><button id="cHk" class="sm">📋 Copy hook</button></div>${idea?'<button id="cSave" class="sm full" style="margin-top:8px">💾 Save hook to idea</button>':''}
  <p class="hint">Copy only. Cleo Studio never opens or posts to TikTok.</p></div>
@@ -201,6 +221,10 @@ BIND.hooks=()=>{bindChips($('#app'));const idea=S.ideas.find(i=>i.id===params.id
  const gen=()=>{const style=$('[name=hstyle]').value||'POV';const s=S.series.find(z=>z.name===(idea&&idea.series))||S.series.find(z=>z.name==='Cleo Talks Back');
   const hs=genHooks(style,$('#hSubj').value.trim(),s?s.next:1);
   $('#hOut').innerHTML=hs.map(h=>{const w=words(h.t);return `<div class="hookopt"><b>${esc(h.t)}</b><div class="hint">${esc(h.style)} · ${w} words ${w>8?'<span class="warn">· over 8 words: shorten</span>':w>6?'· cover text: aim 3–6 words':'<span class="good">· good length</span>'}</div><div class="row"><button class="sm" data-copy="${esc(h.t)}">📋 Copy</button><button class="sm" data-use="${esc(h.t)}">Use in caption</button></div></div>`}).join('')+'<p class="hint">Tip: put a search phrase (kitten ASMR, calico meowing, rescue kitten) in the on-screen text or caption.</p>'};
+ const tp=()=>{const t=$('[name=hth]').value;$('#thP').innerHTML=t?`<p class="hint">${esc(themeDesc(t))}</p>`+(THEME_PROMPTS[t]||[]).map(x=>`<div class="hookopt">${esc(x)}<div class="row" style="margin-top:6px"><button class="sm" data-subj="${esc(x)}">Use for hooks</button><button class="sm" data-addidea="${esc(x)}" data-th="${esc(t)}">➕ Add to ideas</button></div></div>`).join(''):''};
+ $('[name=hth]').addEventListener('change',tp);tp();
+ $('#thP').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.subj){$('#hSubj').value=b.dataset.subj.toLowerCase().split(/\s+/).slice(0,5).join(' ');toast('Ready: tap “Give me 5 hooks”');window.scrollTo(0,0)}
+  if(b.dataset.addidea){if(S.ideas.some(i=>i.text===b.dataset.addidea&&i.status!=='Posted')){toast('Already in your Idea Bank');return}S.ideas.unshift({id:uid(),text:b.dataset.addidea,series:'',format:'',theme:b.dataset.th,status:'Idea',star:false,created:nowLocal(),photo:null,hook:'',check:null});save();toast('Added to Idea Bank 💡')}};
  $('#hGen').onclick=gen;$('#hOut').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.copy)copy(b.dataset.copy);if(b.dataset.use){$('#cHook').value=b.dataset.use;toast('Added to caption builder')}};
  const tags=()=>JSON.parse($('[name=ct]').value||'[]');const cap=()=>[$('#cHook').value.trim(),$('[name=cs]').value?`${$('[name=cs]').value} 🐾`:'',$('[name=cq]').value,tags().join(' ')].filter(Boolean).join('\n');
  const tw=()=>{const n=tags().length;$('#cWarn').innerHTML=n<3||n>5?`<span class="warn">${n} hashtags picked: aim for 3–5</span>`:`${n} hashtags ✓`};$('[name=ct]').addEventListener('change',tw);tw();
@@ -253,7 +277,7 @@ SCREENS.plan=()=>{const off=+(params.w||0);const ws=weekStart(new Date());ws.set
  return `<div class="row"><a class="btn sm" href="#plan?w=${off-1}">‹ Prev</a><b style="text-align:center">Week of ${days[0].toLocaleDateString('en-US',{month:'short',day:'numeric'})}</b><a class="btn sm" href="#plan?w=${off+1}">Next ›</a></div>
  <div class="card"><b>${inWeek.length} of ${tgt} posts planned</b> <span class="hint">(aim 4–7 a week)</span><div class="bar" style="margin-top:6px"><i style="width:${Math.min(100,inWeek.length/tgt*100)}%"></i></div>${inWeek.length>7?'<p class="warn">More than 7 this week: quality over quantity.</p>':''}</div>
  ${days.map(d=>{const ds=ymd(d),items=inWeek.filter(p=>p.date===ds).sort((a,b)=>a.time.localeCompare(b.time)),th=themeFor(d);
-  return `<div class="card"><div class="li-head"><b>${d.toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}</b><span class="badge">${esc(th||'')}</span></div>
+  return `<div class="card"><div class="li-head"><b>${d.toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}</b><span class="badge">${esc(th||'')}</span></div>${th&&themeDesc(th)?`<div class="hint">${esc(themeDesc(th))}</div>`:''}
   ${items.map(p=>`<div class="hookopt"><b>${esc(fmtTime(p.time))}</b> · ${esc(planText(p))}${p.variable&&p.variable!=='None'?` <span class="badge">Testing: ${esc(p.variable)}</span>`:''}${p.posted?' <span class="badge up">Posted ✓</span>':''}
   <div class="row" style="margin-top:6px">${p.posted?'':`<button class="sm primary" data-post="${p.id}">Mark posted</button>`}<button class="sm danger" data-rm="${p.id}">Remove</button></div></div>`).join('')}
   <button class="sm full" data-add="${ds}">➕ Add post</button></div>`}).join('')}
@@ -261,7 +285,7 @@ SCREENS.plan=()=>{const off=+(params.w||0);const ws=weekStart(new Date());ws.set
 const fmtTime=t=>{const [h,m]=t.split(':').map(Number);return new Date(2000,0,1,h,m).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})};
 function planForm(ds){const d=parseLocal(ds);const weekend=d.getDay()===0||d.getDay()===6;const bs=bestSlotTime();const def=weekend?'10:00':'19:00';
  const opts=S.ideas.filter(i=>i.status!=='Posted');
- openSheet(`<h2>Add post · ${d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}</h2><form id="pF"><label>Idea</label><select name="ideaId"><option value="">(type one below)</option>${opts.map(i=>`<option value="${i.id}">${esc(i.text.slice(0,70))}</option>`).join('')}</select>
+ openSheet(`<h2>Add post · ${d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}</h2><form id="pF">${themeFor(d)?`<p><b>${esc(themeFor(d))}</b>: <span class="hint">${esc(themeDesc(themeFor(d)))}</span></p>`:''}<label>Idea</label><select name="ideaId"><option value="">(type one below)</option>${[...opts].sort((a,b)=>(b.theme===themeFor(d))-(a.theme===themeFor(d))).map(i=>`<option value="${i.id}">${esc(i.text.slice(0,70))}</option>`).join('')}</select>
  <label>…or new idea text<input name="text" maxlength="160"></label><label>Time</label><div class="chips">${SLOT_PRESETS.map(([l,t])=>`<button type="button" class="chip" data-time="${t}">${l}</button>`).join('')}${bs?`<button type="button" class="chip" data-time="${bs.time}">⭐ Your best: ${esc(bs.label)}</button>`:''}</div>
  <input type="time" name="time" value="${def}" required><p class="hint">Suggested MT test windows: weekdays 6–9 PM, 11 AM–1 PM, weekends 9–11 AM. Your own data takes over in Best Times.</p>
  <label>Test mode: what's different this time?</label>${chips('variable',VARIABLES,'None')}<p class="hint">Change only one thing at a time so you know what worked.</p>
@@ -398,7 +422,7 @@ SCREENS.settings=()=>{const st=S.settings;const order=[1,2,3,4,5,6,0];
  <li>The Stay Score is a checklist guess, not TikTok's prediction.</li><li>Best Times only uses your own logged posts.</li><li>Cleo Studio never logs into TikTok, never posts or schedules, never scrapes, and has no tracking.</li>
  <li>Your data lives only in this browser on this phone. Deleting the app or clearing Safari data erases it, so export backups.</li><li>Reminders: no phone notifications (iPhone web apps can't schedule them without a server). Home shows nudges instead.</li></ul>
  <p><a href="https://www.tiktok.com/creator-academy/article/tool-analytics-intro" target="_blank" rel="noopener">TikTok Studio analytics help</a> · <a href="https://www.tiktok.com/legal/page/global/creator-rewards-program-us/en" target="_blank" rel="noopener">Creator Rewards terms</a></p></div>
- <div class="card"><h3 style="margin-top:0">Delete everything</h3><button class="danger full" id="wipe">Delete all data on this phone</button></div><p class="hint" style="text-align:center">Cleo Studio v1 · Calico chaos queen 🐾 Colorado</p>`};
+ <div class="card"><h3 style="margin-top:0">Delete everything</h3><button class="danger full" id="wipe">Delete all data on this phone</button></div><p class="hint" style="text-align:center">Cleo Studio v2 · Calico chaos queen 🐾 Colorado</p>`};
 function doExport(){const data=JSON.stringify({app:'cleo-studio',exported:new Date().toISOString(),data:S},null,1);const name=`cleo-studio-backup-${ymd(new Date())}.json`;
  const file=new File([data],name,{type:'application/json'});const done=()=>{S.lastBackup=new Date().toISOString();save();route()};
  if(navigator.canShare&&navigator.canShare({files:[file]})&&/iPhone|iPad|Android/i.test(navigator.userAgent)){navigator.share({files:[file],title:'Cleo Studio backup'}).then(done).catch(()=>{})}
@@ -409,12 +433,12 @@ BIND.settings=()=>{$('#exp').onclick=doExport;
   if(!d){$('#impPrev').innerHTML='<p class="warn">That file isn\'t a Cleo Studio backup.</p>';return}pendingImport=d;
   $('#impPrev').innerHTML=`<div class="hookopt"><b>Backup contains:</b> ${d.ideas.length} ideas · ${d.videos.length} videos · ${(d.plan||[]).length} planned · ${(d.followers||[]).length} follower entries · ${(d.trends||[]).length} trends · ${(d.products||[]).length} products · ${(d.reviews||[]).length} reviews
   <p class="warn">Importing replaces everything on this phone now (${S.ideas.length} ideas, ${S.videos.length} videos).</p><button class="primary full" id="impGo">Replace with this backup</button></div>`;
-  $('#impGo').onclick=()=>{if(!confirm('Replace all Cleo Studio data on this phone with the backup?'))return;S=Object.assign(defaults(),pendingImport);pendingImport=null;save();toast('Backup restored ✓');route()}};r.readAsText(f)};
+  $('#impGo').onclick=()=>{if(!confirm('Replace all Cleo Studio data on this phone with the backup?'))return;S=migrate(Object.assign(defaults(),pendingImport));pendingImport=null;save();toast('Backup restored ✓');route()}};r.readAsText(f)};
  $('#setF').onsubmit=e=>{e.preventDefault();const o=formObj(e.target);if(!privacyOK(...[0,1,2,3,4,5,6].map(d=>o['t'+d])))return;[0,1,2,3,4,5,6].forEach(d=>S.settings.themes[String(d)]=o['t'+d].trim());
   S.settings.postsPerWeek=+o.ppw||5;S.settings.medianWindow=+o.mw||15;save();toast('Settings saved ⚙️');route()};
- $('#wipe').onclick=()=>{if(!confirm('Delete ALL Cleo Studio data on this phone? Export a backup first if you want to keep it.'))return;if(prompt('Type DELETE to confirm')!=='DELETE'){toast('Not deleted');return}localStorage.removeItem(KEY);S=defaults();save();toast('All data deleted');location.hash='#home';route()}};
+ $('#wipe').onclick=()=>{if(!confirm('Delete ALL Cleo Studio data on this phone? Export a backup first if you want to keep it.'))return;if(prompt('Type DELETE to confirm')!=='DELETE'){toast('Not deleted');return}localStorage.removeItem(KEY);S=fresh();save();toast('All data deleted');location.hash='#home';route()}};
 
 /* init */
 if(!location.hash)history.replaceState(null,'','#home');
 route();
-if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
+if('serviceWorker'in navigator&&location.protocol!=='file:'){const had=!!navigator.serviceWorker.controller;let reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded){reloaded=true;location.reload()}});navigator.serviceWorker.register('./sw.js',{scope:'./'}).then(r=>r.update&&r.update()).catch(()=>{})}
