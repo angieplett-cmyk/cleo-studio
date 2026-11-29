@@ -70,7 +70,7 @@ function defaults(){
   settings:{postsPerWeek:5,medianWindow:15,themes:Object.fromEntries(Object.entries(THEME_DAYS).map(([d,v])=>[d,v[0]]))},
   lastBackup:null,starterAdded:false};
 }
-/* migration v2: Angie's final theme days + 3 starter prompts per theme. Keeps every saved idea, video, plan and setting. */
+/* migration v2: final theme days + 3 starter prompts per theme. Keeps every saved idea, video, plan and setting. */
 function migrate(s){s.settings=Object.assign({postsPerWeek:5,medianWindow:15},s.settings||{});
  if((s.themesV||1)<2){s.settings.themes=Object.fromEntries(Object.entries(THEME_DAYS).map(([d,v])=>[d,v[0]]));
   (s.ideas||[]).forEach(i=>{if(i.theme&&i.theme in OLD_THEME_MAP)i.theme=OLD_THEME_MAP[i.theme]});
